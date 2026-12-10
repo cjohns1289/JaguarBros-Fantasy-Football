@@ -2891,14 +2891,23 @@ const INCENTIVES = [
   { week: 9,  name: "Highest Scoring TE",   prize: "$10", desc: "Highest scoring TE in starting lineup" },
   { week: 10, name: "Highest Scoring D/ST", prize: "$10", desc: "Highest scoring D/ST in starting lineup" },
   { week: 11, name: "The Lonesome Kicker",  prize: "$10", desc: "Team with highest scoring kicker in starting lineup" },
-  { week: 12, name: "Bulls-Eye",            prize: "$10", desc: "Team closest to their final projected point total (per Sleeper)" },
-  { week: 13, name: "Overachiever",         prize: "$10", desc: "Team with most points over their final weekly projection (per Sleeper)" },
-  { week: 14, name: "Last In, First Out",   prize: "$10", desc: "Team that snags the #6 playoff seed" },
+  { week: 12, name: "Bulls-Eye",            prize: "$10", desc: "Team closest to their initial (pre-game) projected point total (per Sleeper)" },
+  { week: 13, name: "Overachiever",         prize: "$10", desc: "Team with most points over their initial (pre-game) weekly projection (per Sleeper)" },
+  { week: 14, name: "Last In, First Out",   prize: "$10", desc: "Team that snags the #6 playoff seed (awarded after Week 14 is complete)" },
   { week: 15, name: "Best Loser",           prize: "$10", desc: "Highest scoring losing team" },
 ];
 
+// Picks the projection column matching the league's scoring (this league: standard = pts_std).
+function getProjKey(leagueData) {
+  const rec = leagueData?.league?.scoring_settings?.rec ?? leagueData?.leagueInfo?.scoring_settings?.rec;
+  if (rec === 1) return "pts_ppr";
+  if (rec === 0.5) return "pts_half_ppr";
+  return "pts_std";
+}
+function projPts(s, key) { return s[key] ?? 0; }
+
 // ── Incentive calculation engine
-async function calculateIncentiveWinner(weekNum, rosters, users, leagueId, fbProjections) {
+async function calculateIncentiveWinner(weekNum, rosters, users, leagueId, fbProjections, projKey = "pts_std") {
   // fbProjections = Sleeper player projections object for this week (player_id -> stats)
   try {
     const userMap = {};
@@ -3154,12 +3163,7 @@ async function calculateIncentiveWinner(weekNum, rosters, users, leagueId, fbPro
                 if (proj) {
                 // Projections are in proj.stats sub-object
                 const s = proj.stats || proj;
-                total += s.pts_ppr
-                  ?? s.pts_std
-                  ?? s.pts_half_ppr
-                  ?? s.fantasy_points_ppr
-                  ?? s.fantasy_points
-                  ?? 0;
+                total += projPts(s, projKey);
               }
               });
               if (total > 0) { totals[t.rosterId] = total; return; }
@@ -3212,12 +3216,7 @@ async function calculateIncentiveWinner(weekNum, rosters, users, leagueId, fbPro
                 if (proj) {
                 // Projections are in proj.stats sub-object
                 const s = proj.stats || proj;
-                total += s.pts_ppr
-                  ?? s.pts_std
-                  ?? s.pts_half_ppr
-                  ?? s.fantasy_points_ppr
-                  ?? s.fantasy_points
-                  ?? 0;
+                total += projPts(s, projKey);
               }
               });
               if (total > 0) { totals[t.rosterId] = total; return; }
@@ -3383,16 +3382,11 @@ function WeeklyIncentives({ leagueData }) {
           leagueData.rosters,
           leagueData.users,
           leagueId,
-          weekProjections
+          weekProjections,
+          getProjKey(leagueData)
         );
         newResults[w] = result;
         setProgress(w);
-      }
-
-      // Week 14 special: pull real-time from bracket even if not yet "completed"
-      if (currentWeek >= 14) {
-        const result = await calculateIncentiveWinner(14, leagueData.rosters, leagueData.users, leagueId, null);
-        newResults[14] = result;
       }
 
       setResults(newResults);
@@ -3485,7 +3479,7 @@ function WeeklyIncentives({ leagueData }) {
       </div>
 
       <div style={{ marginTop: 14, color: T.grayText, fontSize: 11, textAlign: "center", lineHeight: 1.6 }}>
-        Winners calculate automatically from Sleeper after each week completes. Bulls-Eye &amp; Overachiever use final Sleeper projected totals after all games complete.
+        Winners calculate automatically from Sleeper after each week completes. Bulls-Eye &amp; Overachiever use Sleeper\u2019s initial (pre-game) projected totals.
       </div>
     </div>
   );
